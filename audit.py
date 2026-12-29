@@ -1,0 +1,49 @@
+"""Audit a JSON Lines export without echoing payloads."""
+import json
+import sys
+
+
+def unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("duplicate JSON key")
+    return obj
+
+
+def audit(lines):
+    first = {}
+    totals = {"new": 0, "retry": 0, "conflict": 0}
+    for number, line in enumerate(lines, 1):
+        try:
+            event = json.loads(line, object_pairs_hook=unique_keys)
+            if not isinstance(event, dict) or not isinstance(event.get("payload"), dict):
+                raise ValueError("expected an object with a payload object")
+            key = (event.get("source"), event.get("id"))
+            if not all(isinstance(s, str) and s.strip() for s in key):
+                raise ValueError("expected nonblank source and id strings")
+            payload = json.dumps(event["payload"], sort_keys=True, allow_nan=False)
+        except (ValueError, RecursionError) as exc:
+            raise ValueError(f"line {number}: {exc}") from exc
+
+        if key not in first:
+            first[key] = (number, payload)
+            totals["new"] += 1
+            continue
+
+        original, baseline = first[key]
+        kind = "retry" if baseline == payload else "conflict"
+        totals[kind] += 1
+        yield {"line": number, "first": original, "kind": kind}
+
+    yield {"summary": totals}
+
+
+if __name__ == "__main__":
+    try:
+        for row in audit(sys.stdin):
+            print(json.dumps(row))
+            if row.get("summary", {}).get("conflict"):
+                sys.exit(1)
+    except ValueError as error:
+        print(error, file=sys.stderr)
+        sys.exit(2)

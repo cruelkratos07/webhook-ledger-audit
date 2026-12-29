@@ -1,0 +1,37 @@
+import subprocess
+import sys
+import unittest
+from pathlib import Path
+
+from audit import audit
+
+
+class AuditTests(unittest.TestCase):
+    def test_demo_and_first_seen_baseline(self):
+        lines = Path("demo.jsonl").read_text().splitlines()
+        self.assertEqual(list(audit(lines + [lines[0]])), [
+            {"line": 3, "first": 1, "kind": "retry"},
+            {"line": 4, "first": 1, "kind": "conflict"},
+            {"line": 5, "first": 1, "kind": "retry"},
+            {"summary": {"new": 2, "retry": 2, "conflict": 1}},
+        ])
+
+    def test_empty(self):
+        self.assertEqual(list(audit([])), [{"summary": {"new": 0, "retry": 0, "conflict": 0}}])
+
+    def test_bad_records(self):
+        good = '{"source":"a","id":"b","payload":{}}'
+        for bad in ["", "[]", "{}", good.replace('"b"', '" "'),
+                    good.replace("{}", "null"), good.replace("{}", '{"x":1,"x":2}'),
+                    good.replace("{}", '{"value":NaN}')]:
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, "line 2"):
+                list(audit([good, bad]))
+
+    def test_cli(self):
+        demo = Path("demo.jsonl").read_text()
+        for trace, code in [("", 0), (demo, 1), (demo + "invalid", 2)]:
+            result = subprocess.run([sys.executable, "audit.py"], input=trace,
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, code)
+            self.assertNotIn("tea", result.stdout)
+            self.assertEqual("summary" in result.stdout, code != 2)

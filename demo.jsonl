@@ -1,0 +1,4 @@
+{"source":"store-a","id":"order-7","payload":{"units":2,"sku":"tea"}}
+{"source":"store-b","id":"order-7","payload":{"units":3}}
+{"source":"store-a","id":"order-7","payload":{"sku":"tea","units":2}}
+{"source":"store-a","id":"order-7","payload":{"sku":"tea","units":9}}
